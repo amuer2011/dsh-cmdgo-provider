@@ -1,7 +1,8 @@
 # AGENTS.md — dsh-cmdgo-provider 开发须知
 
 CommandCode **Go 套餐**的 DSH 供应商插件：Go 订阅没有 Provider API（OpenAI 兼容端点
-回 403 `upgrade_required`），所有请求必须走 CLI 私有网关 `POST /alpha/generate`。本
+回 403 `upgrade_required`），所有请求必须走 CLI 私有网关 `POST /v1/generate`
+（2026-12-15 API v1 切换后旧 `/alpha/*` 路由回 403，Go 套餐要求 CLI ≥ 1.96.0）。本
 文档是给在这个仓库里干活的 agent 的——下面每一条几乎都对应一个真实 issue 或一次
 真机翻车，改代码前先读完。
 
@@ -66,8 +67,8 @@ DSH_CHECKOUT=/path/to/host/node_modules/.. bun run build
    "stream ended without finish-step"。
 7. **`x-session-id` 必须是官方 `sess_<16 hex>` 形状且按会话稳定**（#6）：同一对话
    复用同一 id（缓存亲和），不同对话互不串味。请求指纹（UA / x-command-code-version
-   / x-cli-environment / x-taste-learning / x-project-slug）对齐官方 CLI v1.31.0，
-   改任何一个都可能被网关识别。
+   / x-cli-environment / x-taste-learning / x-project-slug）对齐官方 CLI v1.96.1
+   （UA 为字面量 `cli`，x-project-slug 按工作目录名派生），改任何一个都可能被网关识别。
 8. **HTTP 路由必须带浏览器信任闸门**：`/api/cmdgo/*` 优先复用 `connection` 服务的
    `requestRejection`，缺席时用 `browserTrustRejection()` 兜底；POST 只收 JSON
    Content-Type。这套路由此前无鉴权，恶意页面能跨站触发扣额度的操作。

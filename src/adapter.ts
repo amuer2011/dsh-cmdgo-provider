@@ -1,6 +1,6 @@
 /**
  * Command Code Go adapter: a harness `LlmAdapter` whose stream transport is
- * Command Code's private `/alpha/generate` gateway, which is the only
+ * Command Code's private `/v1/generate` gateway, which is the only
  * endpoint a Go-plan subscription can call (the OpenAI-compatible Provider
  * API answers 403 for Go).
  *
@@ -57,7 +57,7 @@ export interface CommandCodeGoModel {
 export interface CommandCodeGoConnectionOptions {
   /** Credential reference resolved per request. */
   apiKeyEnv: CredentialRef
-  /** Gateway base URL; `/alpha/generate` is appended. */
+  /** Gateway base URL; `/v1/generate` is appended. */
   baseURL: string
   /** Default per-request output cap. */
   maxTokens: number
@@ -146,16 +146,23 @@ export function cliSessionIdFor(sessionId: string | undefined): string {
 /**
  * CLI-shaped project slug: the official CLI derives `x-project-slug` from the
  * current working directory name (CommandCode CLI convention, e.g. `cc-proxy`).
- * Ours is a stable per-install slug so the gateway sees one consistent client.
+ * Mirror that derivation, falling back to a stable slug when the cwd name
+ * slugifies to nothing.
  */
-const PROJECT_SLUG = 'dsh-cmdgo'
+const PROJECT_SLUG_FALLBACK = 'dsh-cmdgo'
+
+export function projectSlugFor(cwd: string): string {
+  const name = cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return slug.length > 0 ? slug : PROJECT_SLUG_FALLBACK
+}
 
 function buildCliSessionId(sessionId: string | undefined): string {
   return cliSessionIdFor(sessionId)
 }
 
 function buildProjectSlug(): string {
-  return PROJECT_SLUG
+  return projectSlugFor(process.cwd())
 }
 
 /** Error codes that justify switching to another account within one request. */
@@ -388,7 +395,7 @@ export class CommandCodeGoAdapter extends LlmAdapter {
         throw new LlmError('Command Code request aborted by caller', 'ABORTED', { cause: error })
       }
       if (error instanceof LlmError) throw error
-      throw new LlmError('Command Code /alpha/generate stream failed', 'TRANSPORT', { cause: error })
+      throw new LlmError('Command Code /v1/generate stream failed', 'TRANSPORT', { cause: error })
     } finally {
       consumer.abort('Command Code stream consumer stopped')
       if (!exhausted && iterator.return !== undefined) {
@@ -438,24 +445,26 @@ export class CommandCodeGoAdapter extends LlmAdapter {
     const body = await buildRequest(options, this.config.resolveImage, repair)
     const payload = JSON.stringify(body)
     const headers: Record<string, string> = {
+      // 宿主 attribution 只带 user-agent，且必须被下面的 CLI 指纹覆盖：
+      // spread 放最前，否则发出去的 UA 是 deepseek-harness/... 而不是 cli。
+      ...attributionHeaders(),
       'content-type': 'application/json',
-      // 请求指纹对齐官方 cmd CLI（v1.31.0 实测还原）：
-      // UA 是 commandcode/<版本>，配合 x-command-code-version / x-cli-environment /
-      // x-taste-learning / x-session-id / x-project-slug，反代流量与 CLI 本体不可区分。
+      // 请求指纹对齐官方 cmd CLI 1.96.1（API v1，2026-12-15 切换）：
+      // UA 是字面量 cli，配合 x-command-code-version / x-cli-environment /
+      // x-taste-learning / x-session-id / x-project-slug，与 CLI 本体同形。
       // x-session-id 用官方的 `sess_<16 hex>` 形状，并按 harness 会话身份派生（见 cliSessionIdFor）。
-      'user-agent': `commandcode/${CC_VERSION}`,
+      'user-agent': 'cli',
       'x-command-code-version': CC_VERSION,
       'x-cli-environment': 'production',
       'x-taste-learning': 'false',
       'x-session-id': buildCliSessionId(options.sessionId === undefined ? undefined : String(options.sessionId)),
       'x-project-slug': buildProjectSlug(),
       'authorization': `Bearer ${apiKey}`,
-      ...attributionHeaders(),
     }
 
     let response: Response
     try {
-      response = await fetch(`${connection.baseURL}/alpha/generate`, {
+      response = await fetch(`${connection.baseURL}/v1/generate`, {
         method: 'POST',
         headers,
         body: payload,

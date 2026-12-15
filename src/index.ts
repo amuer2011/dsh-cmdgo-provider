@@ -3,7 +3,7 @@
  *
  * Go 套餐是 Command Code 唯一没有 Provider API 的套餐：OpenAI 兼容端点对 Go
  * 订阅返回 403 `upgrade_required`，所有请求必须走 CLI 私有网关
- * `POST /alpha/generate`。本插件：
+ * `POST /v1/generate`（2026-12-15 API v1 切换后；旧 `/alpha/*` 路由回 403）。本插件：
  *
  * 1. 扫描公开模型目录（`/provider/v1/models`，免鉴权），按 Go 套餐规则筛选
  *    （开源模型 + 少量 premium 例外），定时刷新；reasoning effort 元数据从
@@ -83,7 +83,7 @@ const NS = 'cmdgo'
 const PROVIDER = 'commandcode'
 const DEFAULT_API_KEY_ENV = 'COMMANDCODE_API_KEY'
 
-/** 网关 base；`/alpha/generate` 自动追加。 */
+/** 网关 base；`/v1/generate` 自动追加。 */
 const DEFAULT_BASE_URL = 'https://api.commandcode.ai'
 /** 目录扫描周期；模型列表稳定，慢轮询足够。 */
 const REFRESH_MS = 15 * 60 * 1000

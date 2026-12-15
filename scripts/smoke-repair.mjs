@@ -72,8 +72,10 @@ function makeAdapter(repairs, keys) {
 const realFetch = globalThis.fetch
 let bodies = []
 let headers = []
+let urls = []
 let queue = []
-globalThis.fetch = async (_url, init) => {
+globalThis.fetch = async (url, init) => {
+  urls.push(String(url))
   bodies.push(JSON.parse(String(init.body)))
   headers.push(init.headers)
   const next = queue.shift()
@@ -138,6 +140,14 @@ const sid = headers[0]['x-session-id']
 check('形状为 sess_<16 hex>', /^sess_[0-9a-f]{16}$/.test(sid), sid)
 check('与 cliSessionIdFor(sessionId) 一致', sid === cliSessionIdFor('sess_local_test'), sid + ' vs ' + cliSessionIdFor('sess_local_test'))
 check('两次请求（同会话）复用同一个 id', headers[1]['x-session-id'] === sid)
+
+/* ---------- [2a] API v1 指纹：/v1 路由 + 官方 CLI 1.96.1 headers ---------- */
+console.log('[2a] API v1 指纹')
+check('请求走 /v1/generate（不是旧 /alpha）', urls.length > 0 && urls.every((u) => u.endsWith('/v1/generate')), urls.join(' | '))
+check('x-command-code-version 为 1.96.1', headers[0]['x-command-code-version'] === '1.96.1', headers[0]['x-command-code-version'])
+check('User-Agent 为字面量 cli', headers[0]['user-agent'] === 'cli', headers[0]['user-agent'])
+check('x-cli-environment 为 production', headers[0]['x-cli-environment'] === 'production', headers[0]['x-cli-environment'])
+check('x-project-slug 非空', typeof headers[0]['x-project-slug'] === 'string' && headers[0]['x-project-slug'].length > 0, headers[0]['x-project-slug'])
 
 /* ---------- [2b] 自愈复用同一个账号；故障转移才换号 ---------- */
 console.log('[2b] 自愈不换账号')

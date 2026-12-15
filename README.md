@@ -7,7 +7,7 @@ CommandCode **Go 套餐**（$1/mo）供应商插件：把只能用 `cmd` CLI 的
 Command Code 的订阅分两种：
 
 1. **Provider API**：标准 OpenAI Chat 兼容端点，任何 harness 可直连。
-2. **Go 套餐**：调 Provider API 返回 `403 upgrade_required`，只能走 CLI 私有网关 `POST /alpha/generate`（自定义信封）。
+2. **Go 套餐**：调 Provider API 返回 `403 upgrade_required`，只能走 CLI 私有网关 `POST /v1/generate`（自定义信封；2026-12-15 API v1 切换前为 `/alpha/generate`，旧路由现回 403，Go 套餐要求 CLI ≥ 1.96.0）。
 
 本插件针对第二种情况。
 
@@ -57,8 +57,8 @@ dsh plugin add github:Ajwyunsx/dsh-cmdgo-provider
 这一列回答"还剩多少"，浮层里也靠它保留美元信息。剩余额度缺失时该列整体不渲染，
 不会出现 `剩$—`。
 
-- 接口：`GET /alpha/billing/credits`（月度池 + 两个窗口 `{used, cap, exceeded, resetAt}`）、
-  `GET /alpha/billing/subscriptions`（套餐 id / 状态 / 账单周期）、`GET /alpha/whoami`（展示名）。
+- 接口：`GET /v1/billing/credits`（月度池 + 两个窗口 `{used, cap, exceeded, resetAt}`）、
+  `GET /v1/billing/subscriptions`（套餐 id / 状态 / 账单周期）、`GET /v1/whoami`（展示名）。
 - 套餐额度（月度总额）接口不返回，由 `planId` 或「5 小时 / 周上限」组合反查官方套餐表
   （Go $10、GOAT $70、Pro $80、Max 10× $150、Max 20× $300、Team Pro $40）。
 - 顶部为套餐徽标与快照时间；占用 ≥70% 变黄、≥90% 变红；有按量购买的额外额度时单列一行
@@ -269,7 +269,7 @@ DSH 运行期间打开一个恶意页面，它就能静默调用：
 
 ## 协议实现
 
-请求信封与流式解析对齐官方 CLI（`x-command-code-version`、NDJSON 事件流 text-delta / reasoning-delta / tool-call / finish-step）。请求指纹对齐官方 `cmd` CLI（v1.31.0 实测还原）：`User-Agent: commandcode/<version>` + `x-command-code-version` / `x-cli-environment: production` / `x-taste-learning` / `x-project-slug`，反代流量与 CLI 本体在网关上不可区分，参考了 [MAXeaglet/commandcode-proxy](https://github.com/MAXeaglet/commandcode-proxy)、[synthetic-coworkers/cmdcode2api](https://github.com/synthetic-coworkers/cmdcode2api) 与 [jiesou/dsh-commandcode-go-provider](https://github.com/jiesou/dsh-commandcode-go-provider)。
+请求信封与流式解析对齐官方 CLI（`x-command-code-version`、NDJSON 事件流 text-delta / reasoning-delta / tool-call / finish-step）。请求指纹对齐官方 `cmd` CLI 1.96.1（API v1）：`User-Agent: cli`（字面量）+ `x-command-code-version: 1.96.1` / `x-cli-environment: production` / `x-taste-learning` / `x-project-slug`（按工作目录名派生），与 CLI 本体同形，参考了 [MAXeaglet/commandcode-proxy](https://github.com/MAXeaglet/commandcode-proxy)、[synthetic-coworkers/cmdcode2api](https://github.com/synthetic-coworkers/cmdcode2api) 与 [jiesou/dsh-commandcode-go-provider](https://github.com/jiesou/dsh-commandcode-go-provider)。
 
 > 一处**更正**（#6）：0.8.x 及更早把 `x-session-id` 发成 `cli-<时间戳>` 形状，与官方 CLI
 > 的 `sess_<16 hex>` 不符 —— 此前 README 声称的"完整复刻"在这一项上并不成立。

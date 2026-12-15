@@ -2,13 +2,12 @@
  * Command Code usage / quota reader.
  *
  * Mirrors the official CLI's `/usage` command: the same three routes the
- * bundled `cmd` binary calls (verified against `command-code@1.53.0`, whose
- * route table declares `/alpha/whoami`, `/alpha/billing/credits`,
- * `/alpha/billing/subscriptions` and `/alpha/usage/summary`):
+ * bundled `cmd` binary calls (route table as of `command-code@1.96.1`, after
+ * the 2026-12-15 API v1 switch moved `/alpha/*` to `/v1/*`):
  *
- *   GET /alpha/whoami                 -> user + optional org
- *   GET /alpha/billing/credits        -> monthly credit pool + rolling window meters
- *   GET /alpha/billing/subscriptions  -> plan id, status, billing period
+ *   GET /v1/whoami                 -> user + optional org
+ *   GET /v1/billing/credits        -> monthly credit pool + rolling window meters
+ *   GET /v1/billing/subscriptions  -> plan id, status, billing period
  *
  * Every plan has a monthly credit pool plus two rolling windows on top of it
  * (docs: commandcode.ai/docs/resources/usage-limits). `billing/credits`
@@ -26,6 +25,7 @@
  */
 
 import { CC_VERSION } from './protocol.js'
+import { cliSessionIdFor, projectSlugFor } from './adapter.js'
 
 /** How long a fetched quota snapshot stays fresh. */
 export const DEFAULT_USAGE_TTL_MS = 60_000
@@ -344,18 +344,21 @@ export class UsageReader {
     const headers = {
       authorization: `Bearer ${apiKey}`,
       'user-agent': 'cli',
-      'x-cli-environment': 'cli',
       'x-command-code-version': CC_VERSION,
+      'x-cli-environment': 'production',
+      'x-taste-learning': 'false',
+      'x-session-id': cliSessionIdFor(undefined),
+      'x-project-slug': projectSlugFor(process.cwd()),
       accept: 'application/json',
     }
     // whoami 只为补充展示名与 org；失败不影响额度本身。
-    const whoami = await this.getJson('/alpha/whoami', headers).catch(() => undefined)
+    const whoami = await this.getJson('/v1/whoami', headers).catch(() => undefined)
     const orgId = isRecord(whoami) && isRecord(whoami.org)
       ? str(whoami.org.id)
       : (isRecord(whoami) && isRecord(whoami.data) && isRecord(whoami.data.org) ? str(whoami.data.org.id) : undefined)
     const query = orgId !== undefined ? `?orgId=${encodeURIComponent(orgId)}` : ''
-    const credits = await this.getJson(`/alpha/billing/credits${query}`, headers)
-    const subscription = await this.getJson(`/alpha/billing/subscriptions${query}`, headers).catch(() => undefined)
+    const credits = await this.getJson(`/v1/billing/credits${query}`, headers)
+    const subscription = await this.getJson(`/v1/billing/subscriptions${query}`, headers).catch(() => undefined)
     return normalizeUsage(credits, subscription, whoami)
   }
 
